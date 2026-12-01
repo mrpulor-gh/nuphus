@@ -1,0 +1,16 @@
+[package]
+name = "nuphus-cli"
+version = "0.1.0"
+edition = "2021"
+description = "外部 Agent 控制 Nuphus 的命令行工具"
+
+[[bin]]
+name = "nuphus-cli"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+reqwest = { version = "0.12", features = ["json"] }
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["full"] }

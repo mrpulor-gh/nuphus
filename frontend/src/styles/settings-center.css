@@ -424,3 +424,100 @@
     }
   }
 }
+
+/* ── 外部控制页 ── */
+.external-control-page {
+  padding: 16px;
+  color: var(--text-primary, #1d2028);
+  font-size: 13px;
+}
+.external-control-section {
+  margin-bottom: 20px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border-subtle, #e5e7eb);
+}
+.external-control-section h3 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0 0 12px 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.external-control-info-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.info-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.info-label {
+  color: var(--text-secondary, #6b7280);
+  font-size: 12px;
+  min-width: 80px;
+}
+.info-value {
+  font-family: var(--font-mono, monospace);
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.copy-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--text-secondary, #6b7280);
+  padding: 2px;
+  display: flex;
+  align-items: center;
+}
+.copy-btn:hover {
+  color: var(--accent, #2563eb);
+}
+.external-control-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+.test-result {
+  font-size: 12px;
+  color: var(--text-secondary, #6b7280);
+}
+.cli-guide-text {
+  font-size: 12px;
+  color: var(--text-secondary, #6b7280);
+  line-height: 1.6;
+}
+.cli-guide-text code {
+  background: var(--bg-subtle, #f3f4f6);
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-size: 12px;
+}
+.cli-guide-text a {
+  color: var(--accent, #2563eb);
+}
+.code-block {
+  background: var(--bg-subtle, #f3f4f6);
+  padding: 10px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-family: var(--font-mono, monospace);
+  overflow-x: auto;
+  margin: 8px 0 0 0;
+  line-height: 1.5;
+}
+.security-list {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12px;
+  color: var(--text-secondary, #6b7280);
+  line-height: 1.8;
+}
+

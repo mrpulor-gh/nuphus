@@ -1167,6 +1167,13 @@ fn update_agent_status_from_doorbell_at(
     audit
 }
 
+
+/// 获取门铃服务端口（前端外部控制页调用）
+#[tauri::command]
+pub fn get_handoff_port() -> u16 {
+    nuphus::handoff::doorbell_info().port
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -616,6 +616,7 @@ const zh: Record<string, string> = {
 
   'cmd.externalAgents': '外部 Agent',
   'cmd.externalAgentsDesc': '链接电脑中其它 Agent 协作',
+  'app.externalControl': '外部控制',
 
   'custom.page.title': '自定义 Agent',
   'custom.page.new': '新建 Agent',

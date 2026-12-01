@@ -126,6 +126,25 @@ Nuphus 把「执行」和「掌控」分开：**桌面是 Agent 的双手，手�
 | **确定性工作流** | 常用任务编译为工作流，零 token 重复执行（见上文设计哲学） |
 | **音效反馈** | 任务完成 / 错误 / 重试均有音效提示，不盯屏也能感知状态 |
 
+### 外部 Agent 控制（新增）
+
+Nuphus 支持外部 Agent（Claude Code / opencode 等）通过 CLI 或 HTTP API 控制会话：
+
+- **指令注入**：外部 Agent 向 Nuphus 会话发送指令，走与桌面端/手机端完全同一业务链路（`submit_user_message`）
+- **门铃上报**：外部 Agent 完工/受阻时上报结果，Nuphus 自动唤醒 Leader 处理
+- **连接配置**：设置页 → 连接 → 外部控制 模块查看 IP/端口/令牌
+- **CLI 工具**：`nuphus-cli` 命令行工具（instruct / handoff / config / guide 四个子命令）
+
+```bash
+# 注入指令到 Nuphus 会话
+nuphus-cli instruct -m "帮我重构这个模块" --mode agent --token YOUR_TOKEN
+
+# 门铃上报完工
+nuphus-cli handoff -i "opencode::task-001" -s done -m "完成重构" --token YOUR_TOKEN
+
+# 获取连接配置
+nuphus-cli config --host 0.0.0.0 --port 18771
+```
 ---
 
 ## 安装
