@@ -13,7 +13,22 @@ use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
 #[derive(Parser)]
-#[command(name = "nuphus-cli", about = "外部 Agent 控制 Nuphus 的命令行工具")]
+#[command(
+    name = "nuphus-cli",
+    version,
+    about = "外部 Agent 控制 Nuphus 的命令行工具",
+    long_about = "nuphus-cli —— 外部 Agent 通过 HTTP 控制 Nuphus 会话的命令行工具。
+
+使用前准备：
+  1. 在 Nuphus 设置页 → 外部控制 模块获取连接地址和令牌
+  2. 确保 Nuphus 已启动且 handoff_server 正在运行
+
+快速开始：
+  nuphus-cli instruct -m \"帮我重构这个模块\" --token YOUR_TOKEN
+  nuphus-cli handoff -i \"opencode::task-001\" -s done -m \"完成\" --token YOUR_TOKEN
+  nuphus-cli config
+  nuphus-cli guide"
+)]
 struct Cli {
     /// Nuphus 服务地址（IP 或域名）
     #[arg(long, default_value = "0.0.0.0")]
