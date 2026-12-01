@@ -1174,6 +1174,81 @@ pub fn get_handoff_port() -> u16 {
     nuphus::handoff::doorbell_info().port
 }
 
+/// 下载 CLI 源码 zip 包（前端外部控制页调用）
+/// 将 crates/nuphus-cli/ 下的 Cargo.toml + src/main.rs 打包为 zip，返回文件路径
+#[tauri::command]
+pub fn download_cli_zip() -> Result<String, String> {
+    use std::fs;
+    use std::io::Write;
+    use std::path::PathBuf;
+
+    // 定位 CLI 源码目录（workspace root / crates/nuphus-cli）
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let mut cli_src = PathBuf::from(exe);
+    // 向上回溯到 workspace root（src-tauri/target/release/... → workspace root）
+    for _ in 0..8 {
+        cli_src.pop();
+        if cli_src.join("crates/nuphus-cli/Cargo.toml").exists() {
+            break;
+        }
+    }
+    let cargo_toml = cli_src.join("crates/nuphus-cli/Cargo.toml");
+    let main_rs = cli_src.join("crates/nuphus-cli/src/main.rs");
+    if !cargo_toml.exists() || !main_rs.exists() {
+        return Err(format!(
+            "CLI 源码未找到: cargo_toml={}, main_rs={}",
+            cargo_toml.display(),
+            main_rs.display()
+        ));
+    }
+
+    // 创建 zip
+    let tmp_dir = std::env::temp_dir().join("nuphus-cli-download");
+    let _ = fs::create_dir_all(&tmp_dir);
+    let zip_path = tmp_dir.join("nuphus-cli.zip");
+
+    // 简易 zip：用 tar.gz 替代（避免引入 zip crate 依赖）
+    // 实际上用 shell 命令调 zip 更可靠
+    let zip_dir = tmp_dir.join("nuphus-cli-content");
+    let _ = fs::remove_dir_all(&zip_dir);
+    fs::create_dir_all(zip_dir.join("src")).map_err(|e| e.to_string())?;
+
+    fs::copy(&cargo_toml, zip_dir.join("Cargo.toml")).map_err(|e| e.to_string())?;
+    fs::copy(&main_rs, zip_dir.join("src/main.rs")).map_err(|e| e.to_string())?;
+
+    // 写入 README
+    let readme = "# nuphus-cli\n\n外部 Agent 控制 Nuphus 的命令行工具。\n\n## 构建\n\n```bash\ncargo build --release -p nuphus-cli\n```\n\n## 安装\n\n```bash\ncp target/release/nuphus-cli /usr/local/bin/\n```\n";
+    fs::write(zip_dir.join("README.md"), readme).map_err(|e| e.to_string())?;
+
+    // 用系统 zip 命令打包
+    let output = std::process::Command::new("zip")
+        .arg("-r")
+        .arg(&zip_path)
+        .arg("nuphus-cli")
+        .current_dir(&tmp_dir)
+        .output()
+        .map_err(|e| format!("zip 命令不可用: {e}"))?;
+
+    if !output.status.success() {
+        // zip 不可用时降级为 tar.gz
+        let tar_path = tmp_dir.join("nuphus-cli.tar.gz");
+        let output = std::process::Command::new("tar")
+            .arg("-czf")
+            .arg(&tar_path)
+            .arg("-C")
+            .arg(&tmp_dir)
+            .arg("nuphus-cli-content")
+            .output()
+            .map_err(|e| format!("tar 命令不可用: {e}"))?;
+        if !output.status.success() {
+            return Err(format!("打包失败: {}", String::from_utf8_lossy(&output.stderr)));
+        }
+        return Ok(tar_path.to_string_lossy().to_string());
+    }
+
+    Ok(zip_path.to_string_lossy().to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

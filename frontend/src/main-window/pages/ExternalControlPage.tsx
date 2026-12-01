@@ -13,7 +13,7 @@
 import { useEffect, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { Button } from '../../ui/Button'
-import { IconCopy, IconCheck, IconShield } from '../../ui/Icons'
+import { IconCopy, IconCheck, IconShield, IconDownload } from '../../ui/Icons'
 
 interface HandoffConfig {
   bind_addr: string
@@ -27,6 +27,8 @@ export function ExternalControlPage() {
   const [loading, setLoading] = useState(true)
   const [copied, setCopied] = useState(false)
   const [testResult, setTestResult] = useState<string | null>(null)
+  const [downloading, setDownloading] = useState(false)
+  const [downloadPath, setDownloadPath] = useState<string | null>(null)
 
   useEffect(() => {
     fetchConfig()
@@ -66,6 +68,19 @@ export function ExternalControlPage() {
     navigator.clipboard?.writeText(info)
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
+  }
+
+  const handleDownloadCli = async () => {
+    setDownloading(true)
+    setDownloadPath(null)
+    try {
+      const path = await invoke<string>('download_cli_zip')
+      setDownloadPath(path)
+    } catch (e) {
+      setDownloadPath(`下载失败: ${e}`)
+    } finally {
+      setDownloading(false)
+    }
   }
 
   const testConnection = async () => {
@@ -135,6 +150,16 @@ export function ExternalControlPage() {
             GitHub Releases
           </a>
         </p>
+        <div className="external-control-actions">
+          <Button size="sm" onClick={handleDownloadCli} disabled={downloading}>
+            <IconDownload size={14} /> {downloading ? '打包中…' : '下载 CLI 源码包'}
+          </Button>
+          {downloadPath && (
+            <span className="test-result">
+              {downloadPath.startsWith('/') ? `已保存: ${downloadPath}` : downloadPath}
+            </span>
+          )}
+        </div>
         <div className="cli-examples">
           <pre className="code-block">
 {`# 注入指令

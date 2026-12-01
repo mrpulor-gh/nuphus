@@ -476,6 +476,7 @@ let key = shortcut.to_string();
             commands::agent_init,
             commands::handoff_ensure,
             commands::config::handoff::get_handoff_port,
+            commands::config::handoff::download_cli_zip,
             commands::agent_status,
             commands::list_agent_statuses,
             commands::list_agent_deliverables,
