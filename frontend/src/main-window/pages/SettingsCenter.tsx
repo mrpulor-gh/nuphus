@@ -99,6 +99,10 @@ const BrowserPage = lazy(() => import('./BrowserPage').then(m => ({ default: m.B
 const HelpPage = lazy(() => import('./HelpPage').then(m => ({ default: m.HelpPage })))
 const GeneralPage = lazy(() => import('./GeneralPage').then(m => ({ default: m.GeneralPage })))
 const ExternalAgentsPage = lazy(() =>
+const ExternalControlPage = lazy(() =>
+  import('./ExternalControlPage').then(m => ({ default: m.ExternalControlPage })),
+)
+)
   import('./ExternalAgentsPage').then(m => ({ default: m.ExternalAgentsPage })),
 )
 const SecurityPage = lazy(() => import('./SecurityPage').then(m => ({ default: m.SecurityPage })))
@@ -126,6 +130,8 @@ export type SettingsSectionId =
   | 'session-groups'
   | 'external-agents'
   | 'security'
+  | 'external-control'
+  | 'external-control'
   | 'data-dirs'
   | 'update'
 
@@ -183,6 +189,7 @@ const NAV_GROUPS: { titleKey: string; items: SettingsNavItem[] }[] = [
       { id: 'mobile', labelKey: 'app.mobile', icon: <IconSmartphone size={14} /> },
       { id: 'browser', labelKey: 'app.browser', icon: <IconBrowser size={14} /> },
       { id: 'mcp', labelKey: 'cmd.mcp', icon: <IconPlug size={14} /> },
+      { id: 'external-control', labelKey: 'app.externalControl', icon: <IconShield size={14} /> },
     ],
   },
   {
@@ -369,6 +376,8 @@ export function SettingsCenter({
         return <ExternalAgentsPage onClose={onClose} />
       case 'security':
         return <SecurityPage onClose={onClose} />
+      case 'external-control':
+        return <ExternalControlPage />
       case 'data-dirs':
         return <DataDirsPage />
       case 'update':

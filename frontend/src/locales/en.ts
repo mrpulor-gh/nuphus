@@ -616,6 +616,7 @@ const en: Record<string, string> = {
   'extAgents.cfg.dispatchSteps': 'Dispatch sequence (dispatch_steps)',
   'extAgents.cfg.dispatchStepsHint': 'JSON array; format follows workflow Action::Tool',
   'extAgents.cfg.dispatchStepsTools':
+  'app.externalControlDesc': '外部 Agent 注入指令与 CLI 下载',
     'Tools: desktop_window_activate / desktop_window_resize / desktop_window_move / desktop_mouse_click / desktop_input / desktop_clipboard_write / desktop_clipboard_clean / desktop_windows_list / desktop_screenshot / __sleep (builtin, ms sleep)',
   'extAgents.cfg.dispatchStepsPlaceholders':
     'Placeholders (auto-replaced): {hwnd}=captured handle {task_id} {brief_path}=brief absolute path {message}=rendered task instruction',
