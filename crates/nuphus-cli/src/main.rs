@@ -8,6 +8,7 @@
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
+use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -112,8 +113,16 @@ async fn instruct(
     if status.is_success() && body.ok {
         println!("✅ 指令已注入 Nuphus 会话（mode={mode}）");
         Ok(())
+    } else if status == StatusCode::FORBIDDEN {
+        Err(anyhow::anyhow!(
+            "❌ 令牌错误或缺失：请从 Nuphus 设置页 → 外部控制 模块获取正确 token 后重试"
+        ))
     } else {
-        Err(anyhow::anyhow!("instruct 失败: HTTP {} — {}", status, body.ok))
+        Err(anyhow::anyhow!(
+            "instruct 失败: HTTP {} — {}",
+            status,
+            body.ok
+        ))
     }
 }
 
@@ -149,8 +158,15 @@ async fn handoff(
     if status_code.is_success() && body.ok {
         println!("✅ 门铃上报成功（id={id}, status={status}）");
         Ok(())
+    } else if status_code == StatusCode::FORBIDDEN {
+        Err(anyhow::anyhow!(
+            "❌ 令牌错误或缺失：请从 Nuphus 设置页 → 外部控制 模块获取正确 token 后重试"
+        ))
     } else {
-        Err(anyhow::anyhow!("handoff 失败: HTTP {} — ok={}", status_code, body.ok))
+        Err(anyhow::anyhow!(
+            "handoff 失败: HTTP {} — ok={}",
+            status_code, body.ok
+        ))
     }
 }
 
