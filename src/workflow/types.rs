@@ -219,9 +219,31 @@ pub struct RunRecord {
 pub enum RunStatus {
     Running,
     Success,
+    /// 流程全部步骤都有定论，但含 `on_error: skip` 跳过的步骤。
+    /// 与 Success 区分（历史/前端能看出「跑了但有跳过」），与 Error 区分（不是失败）。
+    CompletedWithSkips,
     Error(String),
     Cancelled,
     Paused,
+}
+
+impl RunStatus {
+    /// 旧版本把「跑完但含跳过」记成 `Error("some steps skipped")`。已落盘的旧记录仍可能
+    /// 带这个文案，续跑判定必须把它当「不可续跑」，否则升级后仍会被旧记录坑一次。
+    pub const LEGACY_SKIPPED_ONLY_ERROR: &'static str = "some steps skipped";
+
+    /// 该 run 的记录能否作为断点续连基线（下一次运行跳过它的 Success/Skipped 步骤）？
+    ///
+    /// 只认 Paused 与真实 Error —— 续跑语义是「暂停/失败后接着做」。
+    /// Success / CompletedWithSkips / Cancelled / Running 的步骤集不是「中途断点」，
+    /// 拿它们当基线会让整条流程被当成已完成而空转（issue #127）。
+    pub fn is_resumable(&self) -> bool {
+        match self {
+            RunStatus::Paused => true,
+            RunStatus::Error(message) => message.as_str() != Self::LEGACY_SKIPPED_ONLY_ERROR,
+            _ => false,
+        }
+    }
 }
 
 /// Single step execution record

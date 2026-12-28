@@ -157,6 +157,13 @@ pub fn load_registry() -> crate::Result<ModelRegistry> {
 /// build time) — same-named models across providers then resolve to the exact
 /// segment instead of the first segment-order hit.
 pub fn resolve_max_output_tokens(model_id: &str, provider: Option<&str>) -> Option<u32> {
+    resolve_output_budget(model_id, provider).map(|b| b.cap)
+}
+
+/// Same resolution as [`resolve_max_output_tokens`], but keeps the budget's
+/// origin (`OutputBudget::user_explicit`) so transports can cap auto-discovered
+/// capability ceilings without overriding explicit user intent.
+pub fn resolve_output_budget(model_id: &str, provider: Option<&str>) -> Option<OutputBudget> {
     use std::collections::HashMap;
     use std::sync::{Mutex, OnceLock};
 
@@ -167,7 +174,7 @@ pub fn resolve_max_output_tokens(model_id: &str, provider: Option<&str>) -> Opti
         identity: Identity,
         /// key = (provider, model_id)：同一 model id 在不同段可配不同 max_tokens，
         /// 缓存必须按绑定区分，否则段间会互相串值。
-        entries: HashMap<(Option<String>, String), Option<u32>>,
+        entries: HashMap<(Option<String>, String), Option<OutputBudget>>,
     }
 
     fn current_identity() -> Identity {
@@ -187,7 +194,7 @@ pub fn resolve_max_output_tokens(model_id: &str, provider: Option<&str>) -> Opti
     let resolve_uncached = || {
         load_registry()
             .ok()
-            .and_then(|r| r.get_max_output_tokens(provider, model_id))
+            .and_then(|r| r.get_output_budget(provider, model_id))
     };
 
     let Ok(mut guard) = cache.lock() else {

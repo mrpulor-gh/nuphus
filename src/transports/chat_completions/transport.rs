@@ -48,6 +48,18 @@ const CONTENT_STALL_WARN: Duration = Duration::from_secs(60);
 /// 损失的仅是 token 统计。
 const USAGE_GRACE: Duration = Duration::from_secs(3);
 
+/// 自动采集的 `max_output_tokens` 是**模型能力上限**（且可能来自 OpenRouter 目录
+/// 的 90% 窗口启发值），不是每次请求的输出预算。未手写 `max_tokens` 时，请求侧
+/// 最多按 64K 下发：既保留长 thinking 空间，又不会把 943,718 之类的能力值直接
+/// 写进 `max_tokens` 挤掉输入额度（1,048,576 窗口只剩 104,858 输入）。
+/// 需要更高输出时由用户在 providers.toml 显式写 `max_tokens`（本上限不覆盖用户意图）。
+const AUTO_OUTPUT_REQUEST_CAP: u32 = 65_536;
+
+/// Chat Completions 的窗口余量（tokens）：`input_tokens_hint` 是上一轮成功请求的
+/// `input + output`，看不到之后追加的工具结果，且上游 tokenizer 口径可能略大。
+/// 8K 预留覆盖典型工具结果批次，避免 `input + max_tokens` 仍然越窗。
+const CHAT_WINDOW_HEADROOM_TOKENS: usize = 8_192;
+
 /// 流终止原因——`send_chat_stream` 读循环的唯一收敛出口。
 ///
 /// 之所以需要它：OpenAI 兼容协议有**三个**合法的正常结束点——
@@ -1228,6 +1240,36 @@ impl ChatCompletionsTransport {
         ))
     }
 
+    /// Resolve the effective per-request `max_tokens` (None = omit the field).
+    ///
+    /// 1. `request.max_tokens` / config `max_tokens` = explicit intent, preserved;
+    ///    auto-discovered `max_output_tokens` = capability ceiling, capped to
+    ///    [`AUTO_OUTPUT_REQUEST_CAP`] so it cannot eat the prompt budget;
+    /// 2. clamp the result to `context_window - input_tokens_hint - headroom`
+    ///    (same guard the Anthropic transport applies).
+    fn effective_max_tokens(
+        budget: Option<crate::config::OutputBudget>,
+        hint: Option<u32>,
+        window: Option<usize>,
+        model: &str,
+    ) -> Option<u32> {
+        budget.map(|b| {
+            let cap = if b.user_explicit {
+                b.cap
+            } else {
+                b.cap.min(AUTO_OUTPUT_REQUEST_CAP)
+            };
+            crate::transports::output_budget::clamp_output_to_window(
+                cap,
+                hint,
+                window,
+                CHAT_WINDOW_HEADROOM_TOKENS,
+                "chat-completions",
+                model,
+            )
+        })
+    }
+
     pub(crate) fn build_request_body(
         &self,
         request: &crate::api::MessageRequest,
@@ -1296,24 +1338,30 @@ impl ChatCompletionsTransport {
         // （reasoning 模型，如 deepseek-v4 1M 上下文）被 8K 输出预算截断——
         // thinking 占满预算后 text/tool_call 无法生成 → Exec/Leader 空交付。
         // 不带字段 = 服务端官方默认（远大于 8K），是「不做限制」的正确语义。
+        //
+        // ⚠️ 反向教训：自动采集的 `max_output_tokens`（如 943,718）不能原样当
+        // 每次请求的 `max_tokens`，否则窗口余量只剩约 10 万输入，新会话跑到
+        // ~100K 就必然触发上游 `input + max_tokens > context_window` 400。
+        // effective_max_tokens 负责能力值封顶 + 窗口余量 clamp。
+        let segment = (!self.config.provider_segment.is_empty())
+            .then_some(self.config.provider_segment.as_str());
+        let budget = match request.max_tokens {
+            Some(cap) => Some(crate::config::OutputBudget {
+                cap,
+                user_explicit: true,
+            }),
+            None => crate::config::resolve_output_budget(&model, segment),
+        };
+        let window = crate::agent::goal_types::try_get_context_window_for(&model, segment);
+        let max_tokens =
+            Self::effective_max_tokens(budget, request.input_tokens_hint, window, &model);
         let mut body = serde_json::json!({
             "model": model,
             "messages": messages,
             "stream": request.stream,
         });
-        if let Some(max_tokens) = request.max_tokens {
+        if let Some(max_tokens) = max_tokens {
             body["max_tokens"] = serde_json::json!(max_tokens);
-        } else if let Some(cfg_max) = crate::config::resolve_max_output_tokens(
-            &model,
-            // Segment-exact binding: `config.name` is the provider *type* id, under
-            // which every custom-xxx instance collapses to "custom" and misses its
-            // own segment (silently dropping model-level max_tokens). Empty when
-            // unbound → None, which resolves to nothing instead of a sibling.
-            (!self.config.provider_segment.is_empty())
-                .then_some(self.config.provider_segment.as_str()),
-        ) {
-            // 用户显式在 providers.toml 配置了模型级 max_tokens → 遵循
-            body["max_tokens"] = serde_json::json!(cfg_max);
         }
         // Sampling temperature — only when explicitly set (provider default otherwise)
         if let Some(temperature) = request.temperature {
@@ -2801,6 +2849,102 @@ mod salvage_tests {
 #[cfg(test)]
 mod wire_shape_tests {
     use super::*;
+
+    fn reported(cap: u32) -> Option<crate::config::OutputBudget> {
+        Some(crate::config::OutputBudget {
+            cap,
+            user_explicit: false,
+        })
+    }
+
+    fn user(cap: u32) -> Option<crate::config::OutputBudget> {
+        Some(crate::config::OutputBudget {
+            cap,
+            user_explicit: true,
+        })
+    }
+
+    /// Regression pin for the opencode-go 400: a catalog-reported 943,718 cap
+    /// must not be sent verbatim as the per-request output budget (it left only
+    /// 104,858 input tokens and failed at ~103.58K context).
+    #[test]
+    fn reported_cap_is_capped_to_safe_request_budget() {
+        assert_eq!(
+            ChatCompletionsTransport::effective_max_tokens(
+                reported(943_718),
+                Some(0),
+                Some(1_048_576),
+                "deepseek-v4.1-flash",
+            ),
+            Some(65_536),
+            "auto-discovered max_output_tokens is a capability, not a request budget"
+        );
+        // Small reported caps are preserved.
+        assert_eq!(
+            ChatCompletionsTransport::effective_max_tokens(
+                reported(8_192),
+                Some(0),
+                Some(1_048_576),
+                "m",
+            ),
+            Some(8_192),
+        );
+        // Without hint/window the auto cap still applies.
+        assert_eq!(
+            ChatCompletionsTransport::effective_max_tokens(reported(943_718), None, None, "m",),
+            Some(65_536),
+        );
+    }
+
+    #[test]
+    fn chat_max_tokens_clamps_to_window_remainder() {
+        // 1,048,576 - 990,000 - 8,192 = 50,384 < 65,536 auto cap.
+        assert_eq!(
+            ChatCompletionsTransport::effective_max_tokens(
+                reported(943_718),
+                Some(990_000),
+                Some(1_048_576),
+                "m",
+            ),
+            Some(50_384),
+        );
+        // Explicit user max_tokens is preserved at a fresh session...
+        assert_eq!(
+            ChatCompletionsTransport::effective_max_tokens(
+                user(943_718),
+                Some(0),
+                Some(1_048_576),
+                "m",
+            ),
+            Some(943_718),
+        );
+        // ...but still clamped when the window gets tight
+        // 1,000,000 - 103,577 - 8,192 = 888,231.
+        assert_eq!(
+            ChatCompletionsTransport::effective_max_tokens(
+                user(943_718),
+                Some(103_577),
+                Some(1_000_000),
+                "m",
+            ),
+            Some(888_231),
+        );
+        // Never zero the budget: floor applies when the window is full.
+        assert_eq!(
+            ChatCompletionsTransport::effective_max_tokens(
+                reported(65_536),
+                Some(1_048_576),
+                Some(1_048_576),
+                "m",
+            ),
+            Some(256),
+        );
+        // No configured/reported budget -> keep omitting max_tokens.
+        assert_eq!(
+            ChatCompletionsTransport::effective_max_tokens(None, Some(1_000), Some(200_000), "m"),
+            None
+        );
+    }
 
     #[test]
     fn declared_budget_field_and_forbidden_fields_are_applied() {

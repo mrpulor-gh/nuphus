@@ -109,14 +109,14 @@ impl Executor {
             .insert(workflow_id.to_string(), sensitive_values.clone());
 
         // ── 断点续连：跳过已完成步骤（Success + Skipped）──
-        // force_fresh=true（画布失败后「运行」从头执行）→ completed_ids 置空，跳过逻辑整体失效
+        // force_fresh=true（画布失败后「运行」、定时触发）→ completed_ids 置空，跳过逻辑整体失效
+        // 续跑基线只认 `RunStatus::is_resumable()`（Paused / 真实 Error）：
+        // CompletedWithSkips 的步骤集已经是「跑完的成品」，拿来续跑会整段空转（issue #127）
         let completed_ids: std::collections::HashSet<String> = if force_fresh {
             std::collections::HashSet::new()
         } else {
             wf.last_run()
-                .filter(|r| {
-                    r.status == RunStatus::Paused || matches!(r.status, RunStatus::Error(_))
-                })
+                .filter(|r| r.status.is_resumable())
                 .map(|r| {
                     r.steps
                         .iter()
@@ -445,7 +445,10 @@ impl Executor {
                     .iter()
                     .any(|s| s.status == StepRunStatus::Skipped);
                 if has_skipped {
-                    RunStatus::Error("some steps skipped".into())
+                    // 跑完但含 on_error:skip 跳过的步骤：独立状态，不算失败。
+                    // 旧实现记为 Error("some steps skipped") → 被下次触发当「失败断点」续跑，
+                    // 顶层步骤全被跳过、整条流程空转（issue #127）。
+                    RunStatus::CompletedWithSkips
                 } else {
                     RunStatus::Success
                 }

@@ -21,6 +21,7 @@ pub mod anthropic;
 pub mod chat_completions;
 pub mod mock_transport;
 pub mod opencode_session;
+pub(crate) mod output_budget;
 pub mod responses;
 pub mod transport_base;
 

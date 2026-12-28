@@ -118,6 +118,22 @@ fn default_true() -> bool {
     true
 }
 
+/// Resolved output budget for one model, preserving whether the value is a
+/// user-configured request intent (`max_tokens`) or an auto-discovered model
+/// capability (`max_output_tokens`).
+///
+/// Transports must treat these differently: the former may be sent as the
+/// per-request output budget (still clamped to the context window), while the
+/// latter is only a capability ceiling and must not consume most of the window
+/// on every request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OutputBudget {
+    pub cap: u32,
+    /// `true` = `ModelEntry.max_tokens` (explicit user intent);
+    /// `false` = `ModelEntry.max_output_tokens` (auto-discovered capability).
+    pub user_explicit: bool,
+}
+
 /** 原子修改模型路由；保留模型能力、OAuth 配置以及其他服务商的同名模型。 */
 pub fn set_model_transport(
     path: &std::path::Path,
@@ -1227,10 +1243,33 @@ impl ModelRegistry {
     /// `None` — 二元组化 P2-a 起 sibling 候选扫描已删，`max_tokens` 与
     /// context window 同等只认段限定。See [`Self::resolve_capability`].
     pub fn get_max_output_tokens(&self, provider: Option<&str>, model_id: &str) -> Option<u32> {
+        self.get_output_budget(provider, model_id).map(|b| b.cap)
+    }
+
+    /// Resolve the output budget together with its origin (`max_tokens` user
+    /// intent vs auto-discovered `max_output_tokens` capability). See
+    /// [`OutputBudget`] and [`Self::get_max_output_tokens`].
+    pub fn get_output_budget(
+        &self,
+        provider: Option<&str>,
+        model_id: &str,
+    ) -> Option<OutputBudget> {
         self.resolve_capability(provider, model_id, |m| {
             m.max_tokens.is_some() || m.max_output_tokens.is_some()
         })
-        .and_then(|m| m.max_tokens.or(m.max_output_tokens))
+        .and_then(|m| {
+            m.max_tokens
+                .map(|cap| OutputBudget {
+                    cap,
+                    user_explicit: true,
+                })
+                .or_else(|| {
+                    m.max_output_tokens.map(|cap| OutputBudget {
+                        cap,
+                        user_explicit: false,
+                    })
+                })
+        })
     }
 }
 
@@ -2125,6 +2164,27 @@ id = "neither"
             registry.get_max_output_tokens(None, "reported-only"),
             None,
             "无段绑定 → None：采集值同样按段限定"
+        );
+
+        assert_eq!(
+            registry.get_output_budget(Some("custom-a"), "user-wins"),
+            Some(OutputBudget {
+                cap: 4_096,
+                user_explicit: true,
+            }),
+            "手写 max_tokens 必须带 user_explicit=true"
+        );
+        assert_eq!(
+            registry.get_output_budget(Some("custom-a"), "reported-only"),
+            Some(OutputBudget {
+                cap: 64_000,
+                user_explicit: false,
+            }),
+            "采集 max_output_tokens 必须带 user_explicit=false（仅能力上限，不是请求预算）"
+        );
+        assert_eq!(
+            registry.get_output_budget(Some("custom-a"), "neither"),
+            None
         );
     }
 

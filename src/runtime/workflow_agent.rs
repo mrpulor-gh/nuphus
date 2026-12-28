@@ -1566,10 +1566,13 @@ impl WorkflowAgent {
             // AtomicU32 tracks nesting depth to prevent premature close when
             // LLM discusses `` tags within thinking content.
             let in_think = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+            let tool_state =
+                std::sync::Arc::new(std::sync::Mutex::new(crate::utils::ToolXmlFilter::default()));
             let collected = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
             let collected_clone = collected.clone();
             let stream_emitter = self.emitter.clone();
             let think_state = in_think.clone();
+            let tool_state = tool_state.clone();
             // Provider-declared content tool tags. Hoisted before the stream
             // emitter so per-chunk TextDelta cleaning uses the same tag set as
             // the terminal normalizer in process_events().
@@ -1597,6 +1600,17 @@ impl WorkflowAgent {
                     if crate::agent::common::route_stream_text_delta(
                         text,
                         &think_state,
+                        &tool_state,
+                        content_tool_tags,
+                        false,
+                        stream_emitter.as_deref(),
+                    ) {
+                        iteration_break.mark_emitted();
+                    }
+                }
+                if matches!(event, crate::api::AssistantEvent::MessageStop) {
+                    if crate::agent::common::finish_stream_text(
+                        &tool_state,
                         content_tool_tags,
                         false,
                         stream_emitter.as_deref(),

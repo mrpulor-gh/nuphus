@@ -138,18 +138,166 @@ pub const BUILTIN_TOOL_TAGS: &[&str] = &["invoke", "command", "parameter", "tool
 ///
 /// Pass additional tag names in `extra_tags` for provider-specific formats.
 pub fn strip_tool_xml_tags_with_extra(text: &str, extra_tags: &[&str]) -> String {
-    let mut text = text.to_string();
-    for tag in BUILTIN_TOOL_TAGS.iter().chain(extra_tags.iter()) {
-        let open = format!("<{}", tag);
-        let close = format!("</{}>", tag);
-        text = strip_xml_block(&text, &open, &close);
-    }
-    text
+    let mut filter = ToolXmlFilter::default();
+    let mut result = filter.push(text, extra_tags);
+    result.push_str(&filter.finish(extra_tags));
+    result
 }
 
 /// Backward-compatible wrapper — strips built-in tags only.
 pub fn strip_tool_xml_tags(text: &str) -> String {
     strip_tool_xml_tags_with_extra(text, &[])
+}
+
+/// Stateful filter for tool-call XML leaked into streamed content.
+///
+/// Provider output may use tag names with a per-call suffix, for example
+/// `tool_call_<id>`. The suffix is part of the tag name, so both opening and
+/// closing tags must be matched as a family rather than as one fixed string.
+/// Keeping the active tag across chunks also prevents mid-block chunks from
+/// being emitted as ordinary assistant text.
+#[derive(Default)]
+pub struct ToolXmlFilter {
+    active: Option<String>,
+    pending: String,
+}
+
+impl ToolXmlFilter {
+    /// Feed one text chunk and return only visible content.
+    pub fn push(&mut self, text: &str, extra_tags: &[&str]) -> String {
+        let mut buf = std::mem::take(&mut self.pending);
+        buf.push_str(text);
+        let mut out = String::new();
+        let mut pos = 0usize;
+
+        while pos < buf.len() {
+            let Some(relative) = buf[pos..].find('<') else {
+                if self.active.is_none() {
+                    out.push_str(&buf[pos..]);
+                }
+                pos = buf.len();
+                break;
+            };
+            let start = pos + relative;
+            if self.active.is_none() {
+                out.push_str(&buf[pos..start]);
+            }
+
+            let tail = &buf[start..];
+            if let Some((closing, tag, len)) = parse_tool_tag(tail, extra_tags) {
+                match (&self.active, closing) {
+                    (None, false) => {
+                        self.active = Some(tag);
+                        pos = start + len;
+                        continue;
+                    }
+                    (Some(active), true) if active == &tag => {
+                        self.active = None;
+                        pos = start + len;
+                        continue;
+                    }
+                    (None, true) => {
+                        // Orphaned closing tag: drop it just like the legacy cleaner.
+                        pos = start + len;
+                        continue;
+                    }
+                    _ => {}
+                }
+            }
+
+            let plausible_prefix = match &self.active {
+                None => could_be_tool_tag_prefix(tail, extra_tags, false, None),
+                Some(active) => could_be_tool_tag_prefix(tail, extra_tags, true, Some(active)),
+            };
+            if plausible_prefix {
+                pos = start;
+                break;
+            }
+
+            if self.active.is_none() {
+                out.push('<');
+            }
+            pos = start + 1;
+        }
+
+        self.pending = buf[pos..].to_string();
+        out
+    }
+
+    /// Finish one LLM attempt. A truncated tool block is discarded; a buffered
+    /// non-tag fragment is returned so ordinary prose is not lost.
+    pub fn finish(&mut self, extra_tags: &[&str]) -> String {
+        let pending = std::mem::take(&mut self.pending);
+        self.active = None;
+        if could_be_tool_tag_prefix(&pending, extra_tags, false, None) {
+            String::new()
+        } else {
+            pending
+        }
+    }
+}
+
+fn is_tool_tag_suffix_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | ':' | '.')
+}
+
+/// Parse a complete known tag at the start of `text`.
+/// Returns `(is_closing, base_tag_name, consumed_bytes)`.
+fn parse_tool_tag(text: &str, extra_tags: &[&str]) -> Option<(bool, String, usize)> {
+    let body = text.strip_prefix('<')?;
+    let closing = body.starts_with('/');
+    let body = if closing { &body[1..] } else { body };
+
+    for base in BUILTIN_TOOL_TAGS.iter().chain(extra_tags.iter()) {
+        let Some(rest) = body.strip_prefix(*base) else {
+            continue;
+        };
+        let Some(gt) = rest.find('>') else {
+            continue;
+        };
+        let suffix = rest[..gt].trim_end();
+        if suffix.is_empty() || suffix.chars().all(is_tool_tag_suffix_char) {
+            return Some((
+                closing,
+                (*base).to_string(),
+                1 + usize::from(closing) + base.len() + gt + 1,
+            ));
+        }
+    }
+    None
+}
+
+/// Whether `text` is an incomplete prefix of a recognized tag. Used to hold
+/// chunk-boundary fragments such as a split opening tag or closing tag.
+fn could_be_tool_tag_prefix(
+    text: &str,
+    extra_tags: &[&str],
+    closing_only: bool,
+    active: Option<&str>,
+) -> bool {
+    let Some(body) = text.strip_prefix('<') else {
+        return false;
+    };
+    let closing = body.starts_with('/');
+    if closing_only && !closing {
+        return false;
+    }
+    let body = if closing { &body[1..] } else { body };
+
+    for base in BUILTIN_TOOL_TAGS.iter().chain(extra_tags.iter()) {
+        if active.is_some_and(|active| active != *base) {
+            continue;
+        }
+        if base.starts_with(body) {
+            return true;
+        }
+        if let Some(suffix) = body.strip_prefix(*base) {
+            if suffix.trim_end().chars().all(is_tool_tag_suffix_char) {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// Search `haystack` for `close_tag`, accepting optional whitespace
@@ -513,6 +661,37 @@ pub fn process_text_delta(
     think_depth: &std::sync::atomic::AtomicU32,
     extra_tags: &[&str],
 ) -> (Option<String>, String) {
+    process_text_delta_impl(text, think_depth, extra_tags, None)
+}
+
+/// Stateful variant used by live streaming. Unlike the stateless compatibility
+/// wrapper, this retains tool-XML state across chunks.
+pub fn process_text_delta_with_tool_state(
+    text: &str,
+    think_depth: &std::sync::atomic::AtomicU32,
+    tool_filter: &mut ToolXmlFilter,
+    extra_tags: &[&str],
+) -> (Option<String>, String) {
+    process_text_delta_impl(text, think_depth, extra_tags, Some(tool_filter))
+}
+
+fn clean_tool_content(
+    text: &str,
+    extra_tags: &[&str],
+    tool_filter: Option<&mut ToolXmlFilter>,
+) -> String {
+    match tool_filter {
+        Some(filter) => filter.push(text, extra_tags),
+        None => strip_tool_xml_tags_with_extra(text, extra_tags),
+    }
+}
+
+fn process_text_delta_impl(
+    text: &str,
+    think_depth: &std::sync::atomic::AtomicU32,
+    extra_tags: &[&str],
+    mut tool_filter: Option<&mut ToolXmlFilter>,
+) -> (Option<String>, String) {
     use std::sync::atomic::Ordering;
 
     let depth = think_depth.load(Ordering::SeqCst);
@@ -522,7 +701,7 @@ pub fn process_text_delta(
         let (reasoning, remaining, new_depth) = scan_think_with_depth(text, depth);
         think_depth.store(new_depth, Ordering::SeqCst);
         let text_out = if new_depth == 0 {
-            strip_tool_xml_tags_with_extra(&remaining, extra_tags)
+            clean_tool_content(&remaining, extra_tags, tool_filter.as_deref_mut())
         } else {
             String::new()
         };
@@ -546,7 +725,10 @@ pub fn process_text_delta(
                 if !looks_like_tag {
                     // 字面量讨论（如 "剥离 <think 标签"）：不是 think 标签，
                     // 整块按普通文本输出，绝不在 start 处截断。
-                    return (None, strip_tool_xml_tags_with_extra(text, extra_tags));
+                    return (
+                        None,
+                        clean_tool_content(text, extra_tags, tool_filter.as_deref_mut()),
+                    );
                 }
                 let after = after.strip_prefix('>').unwrap_or(after);
 
@@ -557,16 +739,20 @@ pub fn process_text_delta(
                     // think 块在本 chunk 内完整闭合：折叠 before 尾部与 remaining 头部的
                     // 边界空白（与 extract_think_blocks 的折叠语义一致），避免
                     // "正文\n\n\n\n后续" 式多余空白泄漏进消息气泡。
-                    strip_tool_xml_tags_with_extra(
+                    clean_tool_content(
                         &fold_boundary_whitespace(before, &remaining),
                         extra_tags,
+                        tool_filter.as_deref_mut(),
                     )
                 } else {
-                    strip_tool_xml_tags_with_extra(before, extra_tags)
+                    clean_tool_content(before, extra_tags, tool_filter.as_deref_mut())
                 };
                 (reasoning, text_out)
             }
-            None => (None, strip_tool_xml_tags_with_extra(text, extra_tags)),
+            None => (
+                None,
+                clean_tool_content(text, extra_tags, tool_filter.as_deref_mut()),
+            ),
         }
     }
 }
@@ -2194,6 +2380,79 @@ mod tests {
         assert!(reasoning.is_none());
         assert_eq!(text_out, "剥离 <think 标签时后续内容必须保留");
         assert_eq!(depth.load(std::sync::atomic::Ordering::SeqCst), 0);
+    }
+
+    fn clean_streamed_tool_chunks(chunks: &[&str]) -> String {
+        use std::sync::atomic::AtomicU32;
+
+        let depth = AtomicU32::new(0);
+        let mut filter = ToolXmlFilter::default();
+        let mut out = String::new();
+        for chunk in chunks {
+            let (_, text) = process_text_delta_with_tool_state(chunk, &depth, &mut filter, &[]);
+            out.push_str(&text);
+        }
+        out.push_str(&filter.finish(&[]));
+        out
+    }
+
+    #[test]
+    fn streamed_tool_call_with_id_suffix_is_fully_hidden() {
+        assert_eq!(
+            clean_streamed_tool_chunks(&[
+                "前<tool_call_abc>{\"name\":",
+                "\"Read\"}</tool_call_abc>后",
+            ]),
+            "前后"
+        );
+    }
+
+    #[test]
+    fn streamed_tool_call_tags_may_span_chunks() {
+        assert_eq!(
+            clean_streamed_tool_chunks(&["前<tool_", "call_abc>hidden</tool_", "call_abc>后",]),
+            "前后"
+        );
+    }
+
+    #[test]
+    fn terminal_tool_call_with_id_suffix_preserves_following_text() {
+        assert_eq!(
+            strip_tool_xml_tags_with_extra("前<tool_call_abc>hidden</tool_call_abc>后", &[]),
+            "前后"
+        );
+    }
+
+    #[test]
+    fn streamed_literal_tool_tag_text_is_preserved() {
+        assert_eq!(
+            clean_streamed_tool_chunks(&["讨论 <tool_call 标签", " 后续"]),
+            "讨论 <tool_call 标签 后续"
+        );
+    }
+
+    #[test]
+    fn truncated_streamed_tool_call_does_not_leak() {
+        assert_eq!(
+            clean_streamed_tool_chunks(&["前<tool_call_abc>hidden"]),
+            "前"
+        );
+    }
+
+    #[test]
+    fn stateful_tool_filter_runs_after_think_block() {
+        use std::sync::atomic::AtomicU32;
+
+        let depth = AtomicU32::new(0);
+        let mut filter = ToolXmlFilter::default();
+        let (reasoning, text) = process_text_delta_with_tool_state(
+            "<think>思考</think>前<tool_call_abc>hidden</tool_call_abc>后",
+            &depth,
+            &mut filter,
+            &[],
+        );
+        assert_eq!(reasoning.as_deref(), Some("思考"));
+        assert_eq!(text, "前后");
     }
 
     // ── 标签闭合：think 块内讨论 <think 字面量不应破坏闭合 ──────────────

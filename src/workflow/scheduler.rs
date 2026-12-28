@@ -372,6 +372,8 @@ impl SchedulerEngine {
             (expected, status),
             ("running", RunStatus::Running)
                 | ("success", RunStatus::Success)
+                // 「完成但有跳过」属完成态：定时历史按「成功」筛时一并返回
+                | ("success", RunStatus::CompletedWithSkips)
                 | ("cancelled", RunStatus::Cancelled)
                 | ("paused", RunStatus::Paused)
                 | ("error", RunStatus::Error(_))

@@ -40,3 +40,4 @@ tags: [workflow, 恢复, 失败, 断点续连, 阻塞]
 
 **处置**：清空该工作流的 `run_history`（置 `[]`）→ 同 id 重跑，从头完整执行。
 **禁止**：靠改步骤 id 绕过（上游 capture 变量依旧陈旧）；把它误判为设计缺陷去改 params。
+**边界**：断点续连只对 `workflow_run`（同 id 重试）与画布「运行」生效；**定时触发恒从头执行**，不继承断点。运行状态 `CompletedWithSkips`（跑完但含 on_error:skip 跳过）不是失败、不可续跑。

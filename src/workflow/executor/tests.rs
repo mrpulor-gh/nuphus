@@ -1098,6 +1098,185 @@ async fn test_paused_resume_skips_completed_steps() {
     );
 }
 
+/// issue #127 回归①：本次运行「跑完但含 on_error:skip 跳过」→ 状态必须是 CompletedWithSkips
+/// 而非 Error；下一次同 id 触发（force_fresh=false）不得把它当续跑基线，
+/// 否则顶层步骤全被跳过、整条流程空转。
+#[tokio::test]
+async fn completed_with_skips_is_not_a_resume_baseline() {
+    let tmp = std::env::temp_dir().join("nuphus_test_skip_not_resumable");
+    let _ = std::fs::create_dir_all(&tmp);
+    let store = WorkflowStore::with_root(tmp.clone());
+    let events = EventBus::new();
+    let executor = Executor::new();
+
+    let ok_calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let skip_calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+
+    let mut s1 = make_tool_step("s1", "always_fail", serde_json::json!({}));
+    s1.on_error = OnError::Skip;
+    let s2 = make_tool_step("s2", "counted_ok", serde_json::json!({}));
+    let mut wf = Workflow::new("skip_not_resumable");
+    wf.steps = vec![s1, s2];
+    let wf_id = wf.id.clone();
+    store.save(&wf).await.unwrap();
+
+    let tool_exec = {
+        let ok_calls = ok_calls.clone();
+        let skip_calls = skip_calls.clone();
+        move || {
+            let ok_calls = ok_calls.clone();
+            let skip_calls = skip_calls.clone();
+            move |tool: String, _params: serde_json::Value| {
+                let ok_calls = ok_calls.clone();
+                let skip_calls = skip_calls.clone();
+                async move {
+                    if tool == "counted_ok" {
+                        ok_calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                        Ok("ok".to_string())
+                    } else {
+                        skip_calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                        Err("simulated skip".to_string())
+                    }
+                }
+            }
+        }
+    };
+
+    let r1 = executor
+        .execute_v2(
+            &wf_id,
+            &store,
+            &events,
+            tool_exec(),
+            None,
+            None,
+            None,
+            None,
+            false,
+        )
+        .await;
+    assert!(
+        r1.is_ok(),
+        "on_error:skip run should finish: {:?}",
+        r1.err()
+    );
+    let wf_after_1 = store.get(&wf_id).await.unwrap();
+    assert_eq!(
+        wf_after_1.last_run().unwrap().status,
+        RunStatus::CompletedWithSkips,
+        "跑完但含跳过 → CompletedWithSkips，不得再记 Error"
+    );
+    assert_eq!(ok_calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(skip_calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+
+    // 第二次同 id 触发（force_fresh=false）：CompletedWithSkips 不是续跑基线
+    let r2 = executor
+        .execute_v2(
+            &wf_id,
+            &store,
+            &events,
+            tool_exec(),
+            None,
+            None,
+            None,
+            None,
+            false,
+        )
+        .await;
+    assert!(r2.is_ok(), "second run should finish: {:?}", r2.err());
+    assert_eq!(
+        ok_calls.load(std::sync::atomic::Ordering::SeqCst),
+        2,
+        "s2 必须重新执行（CompletedWithSkips 不得作为续跑基线）"
+    );
+    assert_eq!(
+        skip_calls.load(std::sync::atomic::Ordering::SeqCst),
+        2,
+        "s1 也必须重新执行"
+    );
+    let wf_after_2 = store.get(&wf_id).await.unwrap();
+    assert_eq!(
+        wf_after_2.last_run().unwrap().status,
+        RunStatus::CompletedWithSkips
+    );
+    let _ = tokio::fs::remove_dir_all(&tmp).await;
+}
+
+/// issue #127 回归②：旧版本落盘的 `Error("some steps skipped")` 记录（升级前已存在）
+/// 同样不得当续跑基线 —— 否则旧数据仍会把下一次触发坑成空转。
+#[tokio::test]
+async fn legacy_skipped_only_error_is_not_a_resume_baseline() {
+    let tmp = std::env::temp_dir().join("nuphus_test_legacy_skip_error");
+    let _ = std::fs::create_dir_all(&tmp);
+    let store = WorkflowStore::with_root(tmp.clone());
+    let events = EventBus::new();
+    let executor = Executor::new();
+
+    let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let s1 = make_tool_step("s1", "counted_ok", serde_json::json!({}));
+    let s1_id = s1.id.clone();
+    let mut wf = Workflow::new("legacy_skip_error");
+    wf.steps = vec![s1];
+    let wf_id = wf.id.clone();
+    store.save(&wf).await.unwrap();
+
+    // 手工写入旧格式历史：Error("some steps skipped") + 唯一顶层步骤 Success
+    let mut seeded = store.get(&wf_id).await.unwrap();
+    seeded.push_run(RunRecord {
+        run_id: "legacy-skip-run".into(),
+        started_at: chrono::Utc::now(),
+        finished_at: Some(chrono::Utc::now()),
+        status: RunStatus::Error(RunStatus::LEGACY_SKIPPED_ONLY_ERROR.to_string()),
+        steps: vec![StepRunRecord {
+            step_id: s1_id.clone(),
+            started_at: chrono::Utc::now(),
+            finished_at: Some(chrono::Utc::now()),
+            status: StepRunStatus::Success,
+            output_summary: None,
+        }],
+        error: Some(RunStatus::LEGACY_SKIPPED_ONLY_ERROR.to_string()),
+        variables_snapshot: std::collections::HashMap::new(),
+    });
+    store.save(&seeded).await.unwrap();
+
+    let tool_exec = {
+        let calls = calls.clone();
+        move || {
+            let calls = calls.clone();
+            move |_tool: String, _params: serde_json::Value| {
+                let calls = calls.clone();
+                async move {
+                    calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    Ok("ok".to_string())
+                }
+            }
+        }
+    };
+
+    let result = executor
+        .execute_v2(
+            &wf_id,
+            &store,
+            &events,
+            tool_exec(),
+            None,
+            None,
+            None,
+            None,
+            false,
+        )
+        .await;
+    assert!(result.is_ok(), "run should succeed: {:?}", result.err());
+    assert_eq!(
+        calls.load(std::sync::atomic::Ordering::SeqCst),
+        1,
+        "旧 Error(\"some steps skipped\") 记录不得被当续跑基线，s1 必须重新执行"
+    );
+    let wf_after = store.get(&wf_id).await.unwrap();
+    assert_eq!(wf_after.last_run().unwrap().status, RunStatus::Success);
+    let _ = tokio::fs::remove_dir_all(&tmp).await;
+}
+
 /// 生产路径复现：失败 → store.load_all() 热刷新（清缓存重读磁盘）→ 再执行。
 /// 模拟 workflow_run 两次调用之间夹了一次 load_all 的情况。
 /// 若 run_history(Error) 未持久化或 load_all 丢失 run_history，则 s1 会重跑 → 断言失败。

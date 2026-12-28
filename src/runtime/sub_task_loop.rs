@@ -852,9 +852,12 @@ impl super::SubTaskRunner {
 
             // ── Streaming with real-time thinking delta emission ──
             let think_depth = Arc::new(AtomicU32::new(0));
+            let tool_state =
+                Arc::new(std::sync::Mutex::new(crate::utils::ToolXmlFilter::default()));
             let collected = Arc::new(std::sync::Mutex::new(Vec::new()));
             let collected_clone = collected.clone();
             let think_state = think_depth.clone();
+            let tool_state = tool_state.clone();
             let exec_emitter = self.event_emitter.clone();
             let is_task = self.is_task;
             // Provider-declared content tool tags. Hoisted before the stream
@@ -877,6 +880,15 @@ impl super::SubTaskRunner {
                     let _ = crate::agent::common::route_stream_text_delta(
                         text,
                         &think_state,
+                        &tool_state,
+                        content_tool_tags,
+                        is_task,
+                        exec_emitter.as_deref(),
+                    );
+                }
+                if matches!(event, AssistantEvent::MessageStop) {
+                    crate::agent::common::finish_stream_text(
+                        &tool_state,
                         content_tool_tags,
                         is_task,
                         exec_emitter.as_deref(),

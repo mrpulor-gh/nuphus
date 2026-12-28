@@ -582,7 +582,7 @@ export interface RunRecord {
   run_id: string
   started_at: string
   finished_at?: string | null
-  status: 'Running' | 'Success' | 'Cancelled' | 'Paused' | { Error: string }
+  status: 'Running' | 'Success' | 'CompletedWithSkips' | 'Cancelled' | 'Paused' | { Error: string }
   steps?: StepRunRecord[]
   error?: string | null
   variables_snapshot?: Record<string, unknown>

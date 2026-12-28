@@ -1521,6 +1521,7 @@ const zh: Record<string, string> = {
   'schedule.allStatuses': '全部状态',
   'schedule.statusRunning': '运行中',
   'schedule.statusSuccess': '成功',
+  'schedule.statusCompletedWithSkips': '完成（含跳过）',
   'schedule.statusError': '失败',
   'schedule.statusCancelled': '已取消',
   'schedule.statusPaused': '已暂停',

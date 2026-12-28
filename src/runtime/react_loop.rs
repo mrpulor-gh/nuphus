@@ -670,10 +670,14 @@ l1_buf.push(prompt::env_info_section(&self.agent.config.model, Some(self.agent.c
                 // AtomicU32 tracks nesting depth to prevent premature close when
                 // LLM discusses `` tags within thinking content.
                 let in_think = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+                let tool_state = std::sync::Arc::new(std::sync::Mutex::new(
+                    crate::utils::ToolXmlFilter::default(),
+                ));
                 let collected = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
                 let exec_emitter = self.agent.exec_emitter.clone();
                 let collected_clone = collected.clone();
                 let think_state = in_think.clone();
+                let tool_state = tool_state.clone();
                 let first_token_clone = first_token_at.clone();
                 let iteration_break_clone = iteration_break.clone();
                 let emitter = Box::new(move |event: crate::api::AssistantEvent| {
@@ -699,11 +703,22 @@ l1_buf.push(prompt::env_info_section(&self.agent.config.model, Some(self.agent.c
                         if crate::agent::common::route_stream_text_delta(
                             text,
                             &think_state,
+                            &tool_state,
                             content_tool_tags,
                             false,
                             exec_emitter.as_deref(),
                         ) {
                             // 本轮确实产出了可见 text → 下一轮需要补分隔
+                            iteration_break_clone.mark_emitted();
+                        }
+                    }
+                    if matches!(event, crate::api::AssistantEvent::MessageStop) {
+                        if crate::agent::common::finish_stream_text(
+                            &tool_state,
+                            content_tool_tags,
+                            false,
+                            exec_emitter.as_deref(),
+                        ) {
                             iteration_break_clone.mark_emitted();
                         }
                     }

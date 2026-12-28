@@ -1603,6 +1603,7 @@ const en: Record<string, string> = {
   'schedule.allStatuses': 'All statuses',
   'schedule.statusRunning': 'Running',
   'schedule.statusSuccess': 'Success',
+  'schedule.statusCompletedWithSkips': 'Completed (with skips)',
   'schedule.statusError': 'Failed',
   'schedule.statusCancelled': 'Cancelled',
   'schedule.statusPaused': 'Paused',

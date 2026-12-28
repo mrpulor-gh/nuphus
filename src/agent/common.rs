@@ -9,7 +9,7 @@ use crate::api::AssistantEvent;
 use crate::session::ContentBlock;
 use crate::ToolCall;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// Return result of process_events
 pub struct ProcessEventsResult {
@@ -324,11 +324,15 @@ impl IterationBreak {
 pub fn route_stream_text_delta(
     text: &str,
     think_state: &AtomicU32,
+    tool_state: &Mutex<crate::utils::ToolXmlFilter>,
     extra_tags: &[&str],
     from_task: bool,
     emitter: Option<&dyn EventEmitter>,
 ) -> bool {
-    let (reasoning, text_clean) = crate::utils::process_text_delta(text, think_state, extra_tags);
+    let (reasoning, text_clean) = {
+        let mut filter = tool_state.lock().unwrap_or_else(|e| e.into_inner());
+        crate::utils::process_text_delta_with_tool_state(text, think_state, &mut filter, extra_tags)
+    };
     let mut emitted_content = false;
     if let Some(emitter) = emitter {
         if let Some(r) = reasoning {
@@ -348,6 +352,33 @@ pub fn route_stream_text_delta(
         }
     }
     emitted_content
+}
+
+/// Flush a non-tag fragment buffered at a chunk boundary when the LLM attempt
+/// ends. Truncated tool-XML blocks remain suppressed.
+pub fn finish_stream_text(
+    tool_state: &Mutex<crate::utils::ToolXmlFilter>,
+    extra_tags: &[&str],
+    from_task: bool,
+    emitter: Option<&dyn EventEmitter>,
+) -> bool {
+    let pending = {
+        let mut filter = tool_state.lock().unwrap_or_else(|e| e.into_inner());
+        filter.finish(extra_tags)
+    };
+    if pending.is_empty() {
+        return false;
+    }
+    if let Some(emitter) = emitter {
+        emitter.emit(NuphusEvent::LlmTextDelta {
+            text: pending,
+            is_thinking: false,
+            from_task,
+        });
+        true
+    } else {
+        false
+    }
 }
 
 /// Extract tool calls from assistant message blocks (dedup + filter empty params)

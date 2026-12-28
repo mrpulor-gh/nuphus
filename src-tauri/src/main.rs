@@ -1081,7 +1081,12 @@ commands::set_raise_on_done,
                                     None,
                                     None,
                                     (!inputs.is_empty()).then_some(inputs),
-                                    false,
+                                    // 定时触发恒从头执行（force_fresh=true）：
+                                    // 上一次 run 的断点（已跳过步骤 + 变量快照）属于上一次的
+                                    // 运行环境（浏览器页面/登录态都已消失），无人值守时接管
+                                    // 只会秒失败或整段空转（issue #127）。续跑语义只留给
+                                    // 画布「运行」与 Agent workflow_run 的交互式重试。
+                                    true,
                                     nuphus::workflow::WorkflowRunSource::Schedule,
                                 )
                                 .await

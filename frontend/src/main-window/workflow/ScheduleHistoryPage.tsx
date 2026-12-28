@@ -41,6 +41,7 @@ function makeTXT(t: TFunc) {
     allStatuses: tr(t, 'schedule.allStatuses', '全部状态'),
     statusRunning: tr(t, 'schedule.statusRunning', '运行中'),
     statusSuccess: tr(t, 'schedule.statusSuccess', '成功'),
+    statusCompletedWithSkips: tr(t, 'schedule.statusCompletedWithSkips', '完成（含跳过）'),
     statusError: tr(t, 'schedule.statusError', '失败'),
     statusCancelled: tr(t, 'schedule.statusCancelled', '已取消'),
     statusPaused: tr(t, 'schedule.statusPaused', '已暂停'),
@@ -68,6 +69,7 @@ function statusText(status: ScheduleRunRecord['status'], TXT: ReturnType<typeof 
       {
         Running: TXT.statusRunning,
         Success: TXT.statusSuccess,
+        CompletedWithSkips: TXT.statusCompletedWithSkips,
         Cancelled: TXT.statusCancelled,
         Paused: TXT.statusPaused,
       }[status] ?? status
@@ -78,6 +80,7 @@ function statusText(status: ScheduleRunRecord['status'], TXT: ReturnType<typeof 
 
 function statusClass(status: ScheduleRunRecord['status']): string {
   if (typeof status === 'object') return 'error'
+  if (status === 'CompletedWithSkips') return 'success'
   return status.toLowerCase()
 }
 

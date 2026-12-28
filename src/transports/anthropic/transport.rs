@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use crate::api::types::{MessageRequest, ToolDefinition};
+use crate::transports::output_budget::clamp_output_to_window;
 use crate::transports::{StreamEvent, Transport};
 use crate::Result;
 
@@ -18,10 +19,6 @@ use super::parser::parse_sse;
 /// 窗口余量 clamp 的预留量（tokens）：Anthropic 校验 `input + max_tokens ≤
 /// 上下文窗口`，留 1K 给系统提示词增量 / 工具调用等提示词外占用。
 const WINDOW_HEADROOM_TOKENS: usize = 1024;
-
-/// 窗口余量 clamp 的下限：再小的输出预算会让长 thinking / 工具流直接空交付，
-/// 宁可以 400 / stop_reason 的形式把超窗暴露出来，也不发一个必然被截断的预算。
-const MIN_OUTPUT_TOKENS_FLOOR: usize = 256;
 
 // ── AnthropicTransport ──────────────────────────────────────────────────────
 
@@ -412,26 +409,14 @@ impl Transport for AnthropicTransport {
 /// 收紧时打 warn（model / cap / effective）——clamp 改的是线上报文，必须可观测，
 /// 禁止静默改用户显式值。
 fn clamp_output(cap: u32, hint: Option<u32>, window: Option<usize>, model: &str) -> u32 {
-    let (Some(hint), Some(window)) = (hint, window) else {
-        return cap;
-    };
-    let allowance = window
-        .saturating_sub(hint as usize)
-        .saturating_sub(WINDOW_HEADROOM_TOKENS)
-        .max(MIN_OUTPUT_TOKENS_FLOOR);
-    let effective = u32::try_from(allowance).map_or(cap, |a| cap.min(a));
-    if effective < cap {
-        tracing::warn!(
-            "[anthropic] max_tokens clamped to fit the context window: \
-             model={}, cap={}, effective={} (window={}, input_tokens_hint={})",
-            model,
-            cap,
-            effective,
-            window,
-            hint,
-        );
-    }
-    effective
+    clamp_output_to_window(
+        cap,
+        hint,
+        window,
+        WINDOW_HEADROOM_TOKENS,
+        "anthropic",
+        model,
+    )
 }
 
 impl AnthropicTransport {
