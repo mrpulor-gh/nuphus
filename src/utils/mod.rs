@@ -749,10 +749,7 @@ fn process_text_delta_impl(
                 };
                 (reasoning, text_out)
             }
-            None => (
-                None,
-                clean_tool_content(text, extra_tags, tool_filter.as_deref_mut()),
-            ),
+            None => (None, clean_tool_content(text, extra_tags, tool_filter)),
         }
     }
 }

@@ -1608,15 +1608,15 @@ impl WorkflowAgent {
                         iteration_break.mark_emitted();
                     }
                 }
-                if matches!(event, crate::api::AssistantEvent::MessageStop) {
-                    if crate::agent::common::finish_stream_text(
+                if matches!(event, crate::api::AssistantEvent::MessageStop)
+                    && crate::agent::common::finish_stream_text(
                         &tool_state,
                         content_tool_tags,
                         false,
                         stream_emitter.as_deref(),
-                    ) {
-                        iteration_break.mark_emitted();
-                    }
+                    )
+                {
+                    iteration_break.mark_emitted();
                 }
                 if let crate::api::AssistantEvent::Reasoning(text) = &event {
                     // DeepSeek thinking mode: reasoning_content deltas arrive as

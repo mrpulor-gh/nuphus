@@ -712,15 +712,15 @@ l1_buf.push(prompt::env_info_section(&self.agent.config.model, Some(self.agent.c
                             iteration_break_clone.mark_emitted();
                         }
                     }
-                    if matches!(event, crate::api::AssistantEvent::MessageStop) {
-                        if crate::agent::common::finish_stream_text(
+                    if matches!(event, crate::api::AssistantEvent::MessageStop)
+                        && crate::agent::common::finish_stream_text(
                             &tool_state,
                             content_tool_tags,
                             false,
                             exec_emitter.as_deref(),
-                        ) {
-                            iteration_break_clone.mark_emitted();
-                        }
+                        )
+                    {
+                        iteration_break_clone.mark_emitted();
                     }
                     if let crate::api::AssistantEvent::Reasoning(text) = &event {
                         // DeepSeek thinking mode: reasoning_content deltas arrive as
