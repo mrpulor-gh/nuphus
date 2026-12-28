@@ -9,6 +9,7 @@
  *  ⑤ 边界钳制：拖不出视口；窗口变小后不飞出（clampOnResize）
  *  ⑥ 拖拽不干扰既有交互：行点击弹详情、关闭钮、进度条照旧；点把手不弹详情
  *  ⑦ key 独立：desktop_toolbar_pos 不串到本面板
+ *  ⑧ 最小化（视口退化为 0×0 的 resize）不得把面板钳到 (0,0)
  */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -112,6 +113,22 @@ describe('TaskBubble 应用内拖拽', () => {
     withViewport(300, 200, () => fireEvent(window, new Event('resize')))
     expect(track().style.left).toBe('100px') // min(700, 300-200)
     expect(track().style.top).toBe('160px') // min(600, 200-40)
+  })
+
+  it('最小化（视口 0×0 的 resize）→ 面板留在原位，不被压到 (0,0)', () => {
+    render(<TaskBubble visible runs={[run()]} onClose={() => {}} />)
+    fireEvent.mouseDown(grip(), { clientX: 0, clientY: 0 })
+    fireEvent.mouseMove(window, { clientX: 700, clientY: 600 })
+
+    // 最小化：Chromium / WebView2 推 resize 且 innerWidth / innerHeight 归零
+    withViewport(0, 0, () => fireEvent(window, new Event('resize')))
+    expect(track().style.left).toBe('700px')
+    expect(track().style.top).toBe('600px')
+
+    // 还原：位置保持（没被压到左上角）
+    withViewport(1280, 800, () => fireEvent(window, new Event('resize')))
+    expect(track().style.left).toBe('700px')
+    expect(track().style.top).toBe('600px')
   })
 
   it('点把手不弹详情；行的点击入口照旧（拖拽不干扰内部交互）', () => {

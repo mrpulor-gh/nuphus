@@ -10,6 +10,7 @@
  *  ⑥ clampOnResize：窗口变小后已拖拽面板被钳回视口；未开启 → 位置不动（DesktopToolbar 零变化）
  *  ⑦ enabled=false → mousedown 空转、无落盘
  *  ⑧ localStorage 值损坏（手改/旧版残留）→ 退回 fallback，渲染期不崩
+ *  ⑨ 最小化（视口退化为 0×0 的 resize）不得把已拖拽面板钳到 (0,0)
  *
  * jsdom 局限（盲区）：getBoundingClientRect 恒为 0、offsetWidth/Height 为 0（走 hook 内
  * 200×40 兜底），真实鼠标事件流的按钮态/拖动手感由真机验收，这里断言坐标与钳制逻辑。
@@ -149,6 +150,22 @@ describe('usePanelDrag 窗口缩放', () => {
     dragTo(700, 600, { x: 0, y: 0 })
 
     withViewport(300, 200, () => fireEvent(window, new Event('resize')))
+    expect(panel().style.left).toBe('700px')
+    expect(panel().style.top).toBe('600px')
+  })
+
+  it('最小化（视口退化为 0×0 的 resize）→ 不得把面板钳到 (0,0)；还原后仍在原位', () => {
+    render(<Harness options={{ clampOnResize: true }} />)
+    dragTo(700, 600, { x: 0, y: 0 })
+    expect(panel().style.left).toBe('700px')
+
+    // 最小化：Chromium / WebView2 会推一次 resize 且 innerWidth / innerHeight 归零
+    withViewport(0, 0, () => fireEvent(window, new Event('resize')))
+    expect(panel().style.left).toBe('700px')
+    expect(panel().style.top).toBe('600px')
+
+    // 还原：真实尺寸回来，位置保持（没被压到左上角）
+    withViewport(1280, 800, () => fireEvent(window, new Event('resize')))
     expect(panel().style.left).toBe('700px')
     expect(panel().style.top).toBe('600px')
   })

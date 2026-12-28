@@ -102,6 +102,11 @@ export function usePanelDrag(storageKey: string, options: UsePanelDragOptions = 
   useEffect(() => {
     if (!enabled || !clampOnResize || !pos) return
     const handleResize = () => {
+      // 最小化 ≠ 窗口变小：最小化时（Windows 下 WebView2 同 Chromium）客户区为 0×0，
+      // resize 事件照发。按 0 尺寸视口钳制会把已拖拽面板压到 (0,0)，且原坐标无法从
+      // clamp 结果反推（还原后的 resize 只会继续把它按新尺寸钳制在 (0,0)）。
+      // 视口退化到 0 时整帧跳过；还原后带真实尺寸的 resize 再执行钳制。
+      if (window.innerWidth <= 0 || window.innerHeight <= 0) return
       const w = panelRef.current?.offsetWidth || 200
       const h = panelRef.current?.offsetHeight || 40
       const maxX = Math.max(0, window.innerWidth - w)
