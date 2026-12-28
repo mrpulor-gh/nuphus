@@ -170,6 +170,28 @@ export interface GithubRound {
 /** 轮次倒序（最新在前），轮内按贡献时间先后 */
 export const CONTRIBUTOR_ROUNDS: GithubRound[] = [
   {
+    version: '1.5.2',
+    date: '2026-12-28',
+    contributors: [
+      {
+        user: 'mrpulor-gh',
+        contributions: [
+          {
+            pr: null,
+            commit: '64b52e9a',
+            summary:
+              '定时任务恒从头执行，失败断点与「完成但含跳过」状态不再触发续跑；流式输出跨分片屏蔽工具调用 XML；对话输出 token 上限按模型窗口余量收紧',
+          },
+          {
+            pr: null,
+            commit: 'f88b6a48',
+            summary: '修复窗口最小化后已拖拽面板（子任务面板 / 工作流运行弹窗）跳到应用左上角',
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: '1.5.1',
     date: '2026-11-21',
     contributors: [

@@ -11,12 +11,12 @@
 > **Official website**: [www.nuphus.com](https://www.nuphus.com) — product overview, installers, changelog and documentation
 
 <p align="center">
-  <a href="https://www.nuphus.com/download.html"><img src="https://img.shields.io/badge/Download-Windows%20%7C%20macOS%20%7C%20Linux-2563eb?style=for-the-badge&logo=windows&logoColor=white" alt="Download Nuphus 1.5.1"></a>
+  <a href="https://www.nuphus.com/download.html"><img src="https://img.shields.io/badge/Download-Windows%20%7C%20macOS%20%7C%20Linux-2563eb?style=for-the-badge&logo=windows&logoColor=white" alt="Download Nuphus 1.5.2"></a>
   &nbsp;
-  <a href="https://github.com/mrpulor-gh/nuphus/releases/latest"><img src="https://img.shields.io/badge/GitHub%20Release-v1.5.1-111827?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Release v1.5.1"></a>
+  <a href="https://github.com/mrpulor-gh/nuphus/releases/latest"><img src="https://img.shields.io/badge/GitHub%20Release-v1.5.2-111827?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Release v1.5.2"></a>
 </p>
 
-> **Version**: 1.5.1 · **Status**: Release (stable) · **Platforms**: Windows / macOS / Linux
+> **Version**: 1.5.2 · **Status**: Release (stable) · **Platforms**: Windows / macOS / Linux
 > **Tech Stack**: Tauri v2 · Rust · React 18 · TypeScript
 
 <p align="center">
@@ -307,13 +307,12 @@ Thanks to everyone who makes Nuphus better. Avatars come from GitHub — click a
   <a href="https://github.com/mrpulor-gh"><img src="https://github.com/mrpulor-gh.png?size=96" width="52" height="52" alt="mrpulor-gh"></a>
 </p>
 
-### Latest release · v1.5.1 (2026-11-21)
+### Latest release · v1.5.2 (2026-12-28)
 
-- Added the TokenRhythm provider: 28 chat models with context window and capabilities taken from its official catalog
-- Video input, tool calling and forced reasoning are now first-class model capabilities that persist through model sync, including for custom relays
-- Fixed the mobile send button needing two taps: the press is accepted immediately
-- Workflow runs now report real decode speed and first-token latency
-- Provider display names use official brand names and gained their icons
+- Scheduled runs always start fresh; failed or skipped-only runs no longer trigger a resume
+- Fixed dragged panels (subtask panel / workflow run dialog) jumping to the app's top-left corner when the window is minimized
+- Streamed output filters tool-call XML across chunks so no tags leak into the message
+- Chat output token limit now stays within the model's remaining context window
 
 Earlier releases are recorded in [CHANGELOG.md](CHANGELOG.md).
 
