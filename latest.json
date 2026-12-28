@@ -1,19 +1,19 @@
 {
-  "version": "1.5.1",
-  "notes": "## [1.5.1]\n\n### Added\n\n- **新增 TokenRhythm 供应商**：内置 28 个对话模型，上下文窗口、最大输出与能力（视频输入 /\n  工具调用 / 强制推理 / 推理档位）取自官方模型目录；在模型页选中该供应商、填入 API Key\n  即可使用，无需手填模型 id。\n- **模型能力补全视频输入 / 工具调用 / 强制推理**：`providers.toml` 的模型条目可持久化这三项\n  能力，随 `/models` 同步写入并投影到模型列表；投影优先级为「落盘值 → 内置定义 → 安全默认」，\n  工具调用兜底保持 true，不改变既有「无条件下发 tools」的行为。\n\n### Changed\n\n- **能力字段贯通到自定义中转站**：同步链路（内置定义 / 聚合目录）会把三项能力落盘到配置，\n  自定义中转站的同名模型也能表达真实能力，不再恒为默认值。\n\n### Fixed\n\n- **移动端发送按钮需点两次**：点击发送时浏览器先夺走输入框焦点、软键盘收起导致输入栏位移，\n  合成的 click 丢失；改为按下即受理，一次点击生效（`+` 与麦克风按钮同步修复）。\n- **工作流执行统计缺少解码速度与首 token 延迟**：此前 gen_tps / ttft 恒为 0，现按真实 token\n  用量与耗时上报。\n- **供应商显示名与图标**：显示名统一为官方品牌名，补齐 TokenRhythm 图标（随主题变色）。\n- **Gitee 同步支持离线执行**：发布链路不再依赖在线 API。\n\n",
-  "pub_date": "2026-11-21T13:12:08Z",
+  "version": "1.5.2",
+  "notes": "## [1.5.2]\n\n### Fixed\n\n- **定时任务不再复用上次运行的断点**：定时触发恒从头执行，不再因上次失败留下的断点与变量快照秒失败；「完成但含跳过」独立为 `CompletedWithSkips` 状态，不算失败、不再触发续跑（旧 `some steps skipped` 记录同样不再续跑）。\n- **窗口最小化后任务面板跳到应用左上角**：最小化时的 0×0 视口不再把已拖拽面板（子任务面板 / 工作流运行弹窗）钳到 (0,0)。\n- **流式输出里的工具调用 XML 漏出正文**：过滤状态跨分片保持，正文不再漏出标签片段。\n\n### Changed\n\n- **对话输出 token 上限按模型窗口余量收紧**：不再请求超过模型可接受的最大输出长度。\n\n",
+  "pub_date": "2026-12-28T11:31:50Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSb205UC9CUDlIQmp2QkU4N2lzM2tZM0NOTzZKWEtTSm5GbFJML2hiTTFTZXFLQ2FRTnlWOUFBelJMandSN09VNHBBUXBhRFpYS2ZtT0M5czV2Zi9UT2FZRzhaK0JFa3dFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1MjY2NjY1CWZpbGU6TnVwaHVzXzEuNS4xX3g2NC1zZXR1cC5leGUKUnNmaWoxUmxMQUxCSU9wQkFDVjVyQno5cDJKMHlHcjZFSm5sMkhQT1BGa3A5Vit6YVNZTUhNQW1MakljaW1CRkxoQ2gzUlNxbUlXcjM3cmNOY05jQWc9PQo=",
-      "url": "https://gitee.com/nuphus/nuphus/releases/download/v1.5.1/nuphus-win32-x64-1.5.1-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSb205UC9CUDlIQnZDb3hUbzRteTV4aWZJOXRsT0tyNUlmRWd0cko3YTdISHNJc2JXSXJjMFNVN3UzV0hhQVNYRHVJa0I5ZmVlblpmbHJqbEY5d2VTWkEwRW0xd1lIcFFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NDU2NzExCWZpbGU6TnVwaHVzXzEuNS4yX3g2NC1zZXR1cC5leGUKbnpMTXB1VzFtb0M1OHowTWFRK0VZNFQ4ZlZMZzlzOGhsVUdCL2orY3FDSHhhSUx3dDhkVUlDYnozT3FsbnFTMllJZTZqdWFZTWZOajRFRys1NnpJREE9PQo=",
+      "url": "https://gitee.com/nuphus/nuphus/releases/download/v1.5.2/nuphus-win32-x64-1.5.2-setup.exe"
     },
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSb205UC9CUDlIQmhQVUxxZkd5Z3R2dmIweGZTVzBkclY3eDR3RDU5T3MveitrdmZCN1Zram10Z09YdzdHK3R4WEdtd1lkSHN0Y2pudzN3TGFabUdVRXQyRnBORDlaTEFRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1MjY2MjE3CWZpbGU6TnVwaHVzLmFwcC50YXIuZ3oKNFo1aS94RncyTWhHN0Z2ekZ4UXFzMDA1MjRvUzk4ODBoY29wMDkxVmNUOWpVQzljczltclZ6WlZLOWxGK25peHlOcDRqcmRxS0UzNUo1cFZYa1F2RHc9PQo=",
-      "url": "https://gh-proxy.com/https://github.com/mrpulor-gh/nuphus/releases/download/v1.5.1/Nuphus.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSb205UC9CUDlIQnRCQXF2WldWOUxhelBOUzJTRU9YVVNydUlSSTlCY21ZMWs0MzFiK2g2eHhEek9PYVN1aG5YNHR5QlZjbXJTUDdERVZZY1BvMXdMYXlTVGFGSUM5VHdBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NDU3Mzk3CWZpbGU6TnVwaHVzLmFwcC50YXIuZ3oKVms5T0hPNktsK2tIc2NGWncvY0xZYzZMMnRYRHV4UXIzSUN6bElGa0o2VmYyUmVkaUhXeHVuakhtcUNjQWVYV24wTTVqMWpmRU5JTlVmN2NxVHIxQnc9PQo=",
+      "url": "https://gh-proxy.com/https://github.com/mrpulor-gh/nuphus/releases/download/v1.5.2/Nuphus.app.tar.gz"
     },
     "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSb205UC9CUDlIQm9xRzRxcDg3d1ZNMEJ1b0N4NHNaSFZPUFA2aGZRbHkvMWlrWHRIbVg3RFhnVEp4SFJhYk9qQktpNGpyZStISXMydE5pbUN5Z3ppZUhWTTlrM0FRaFFVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1MjY2MDY2CWZpbGU6TnVwaHVzXzEuNS4xX2FtZDY0LkFwcEltYWdlCkJvTHdzTGQ0aTgxZlEwVVByb3g2VkV0YUQyL2NoLzcyTkxSYWdzdzgxMG5uRmRJc3NuUDIzczUxWGVBcXZmYlVFUlJRZENORWV0UFNDa3NaQm1YNEN3PT0K",
-      "url": "https://gh-proxy.com/https://github.com/mrpulor-gh/nuphus/releases/download/v1.5.1/Nuphus_1.5.1_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSb205UC9CUDlIQmp3cUZxRldnNmVZQUdKSklWSTladGQvQ09zWndPTU8wMVJDVVBuQkpQdFhhaGNtY0VUejE1TFZibUJDdTIvaHFjSVFVZ3NnUllrTWo2TXF2WkUxVEFZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NDU2MzY5CWZpbGU6TnVwaHVzXzEuNS4yX2FtZDY0LkFwcEltYWdlClpPK0xRTXoxNDJueXYyT2tPKzRZYWo4czVBbjlJc3dEb2t0QWZBRWZ2RHRSKy90elhKbnhiMlRWZWxRNm5PZlcyQVp4MmlMYlpqV0p6bEdJLzZ3VkR3PT0K",
+      "url": "https://gh-proxy.com/https://github.com/mrpulor-gh/nuphus/releases/download/v1.5.2/Nuphus_1.5.2_amd64.AppImage"
     }
   }
 }
